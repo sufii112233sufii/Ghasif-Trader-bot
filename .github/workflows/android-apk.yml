@@ -46,12 +46,22 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          python3 - <<'EOF'
+          from pathlib import Path
+          p = Path("android/build.gradle")
+          txt = p.read_text()
+          txt = txt.replace(
+              "mavenCentral()",
+              "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n        mavenCentral()"
+          )
+          p.write_text(txt)
+          EOF
 
       - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --max-workers=2
 
       - name: Rename and publish APK to GitHub Release
         env:
