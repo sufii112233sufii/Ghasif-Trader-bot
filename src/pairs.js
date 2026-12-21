@@ -43,14 +43,14 @@ export const PAIRS = [
   { id: 'NZD_USD_OTC', name: 'NZD/USD (OTC)', category: 'CURRENCIES', flags: '🇳🇿🇺🇸', p1: 67, p5: 63, otc: true, basePrice: 0.5698, digits: 5 },
 
   // CRYPTO (includes Cosmos (OTC) from demo chart screenshot)
-  { id: 'COSMOS_OTC', name: 'Cosmos (OTC)', category: 'CRYPTO', flags: '⚛️', p1: 73, p5: 75, otc: true, binanceSymbol: 'ATOMUSDT', basePrice: 4.924, digits: 4 },
-  { id: 'BTC_USD', name: 'Bitcoin (BTC/USD)', category: 'CRYPTO', flags: '₿', p1: 88, p5: 90, otc: false, binanceSymbol: 'BTCUSDT', basePrice: 96500, digits: 2 },
-  { id: 'ETH_USD', name: 'Ethereum (ETH/USD)', category: 'CRYPTO', flags: 'Ξ', p1: 86, p5: 89, otc: false, binanceSymbol: 'ETHUSDT', basePrice: 3340, digits: 2 },
-  { id: 'SOL_USD', name: 'Solana (SOL/USD)', category: 'CRYPTO', flags: '◎', p1: 84, p5: 86, otc: false, binanceSymbol: 'SOLUSDT', basePrice: 192.4, digits: 2 },
-  { id: 'XRP_USD', name: 'Ripple (XRP/USD)', category: 'CRYPTO', flags: '✕', p1: 82, p5: 85, otc: false, binanceSymbol: 'XRPUSDT', basePrice: 2.28, digits: 4 },
-  { id: 'DOGE_USD', name: 'Dogecoin (DOGE/USD)', category: 'CRYPTO', flags: 'Ð', p1: 80, p5: 82, otc: false, binanceSymbol: 'DOGEUSDT', basePrice: 0.318, digits: 5 },
-  { id: 'LTC_USD', name: 'Litecoin (LTC/USD)', category: 'CRYPTO', flags: 'Ł', p1: 79, p5: 81, otc: false, binanceSymbol: 'LTCUSDT', basePrice: 104.5, digits: 2 },
-  { id: 'AVAX_USD', name: 'Avalanche (AVAX/USD)', category: 'CRYPTO', flags: '🔺', p1: 78, p5: 80, otc: false, binanceSymbol: 'AVAXUSDT', basePrice: 38.4, digits: 3 },
+  { id: 'COSMOS_OTC', name: 'Cosmos (OTC)', category: 'CRYPTO', flags: '⚛️', p1: 73, p5: 75, otc: true, binanceSymbol: 'ATOMUSDT', coinbaseProduct: 'ATOM-USD', basePrice: 0.902, digits: 4 },
+  { id: 'BTC_USD', name: 'Bitcoin (BTC/USD)', category: 'CRYPTO', flags: '₿', p1: 88, p5: 90, otc: false, binanceSymbol: 'BTCUSDT', coinbaseProduct: 'BTC-USD', basePrice: 45100, digits: 2 },
+  { id: 'ETH_USD', name: 'Ethereum (ETH/USD)', category: 'CRYPTO', flags: 'Ξ', p1: 86, p5: 89, otc: false, binanceSymbol: 'ETHUSDT', coinbaseProduct: 'ETH-USD', basePrice: 2450, digits: 2 },
+  { id: 'SOL_USD', name: 'Solana (SOL/USD)', category: 'CRYPTO', flags: '◎', p1: 84, p5: 86, otc: false, binanceSymbol: 'SOLUSDT', coinbaseProduct: 'SOL-USD', basePrice: 112.4, digits: 2 },
+  { id: 'XRP_USD', name: 'Ripple (XRP/USD)', category: 'CRYPTO', flags: '✕', p1: 82, p5: 85, otc: false, binanceSymbol: 'XRPUSDT', coinbaseProduct: 'XRP-USD', basePrice: 1.48, digits: 4 },
+  { id: 'DOGE_USD', name: 'Dogecoin (DOGE/USD)', category: 'CRYPTO', flags: 'Ð', p1: 80, p5: 82, otc: false, binanceSymbol: 'DOGEUSDT', coinbaseProduct: 'DOGE-USD', basePrice: 0.148, digits: 5 },
+  { id: 'LTC_USD', name: 'Litecoin (LTC/USD)', category: 'CRYPTO', flags: 'Ł', p1: 79, p5: 81, otc: false, binanceSymbol: 'LTCUSDT', coinbaseProduct: 'LTC-USD', basePrice: 74.5, digits: 2 },
+  { id: 'AVAX_USD', name: 'Avalanche (AVAX/USD)', category: 'CRYPTO', flags: '🔺', p1: 78, p5: 80, otc: false, binanceSymbol: 'AVAXUSDT', coinbaseProduct: 'AVAX-USD', basePrice: 24.4, digits: 3 },
 
   // COMMODITIES
   { id: 'GOLD_OTC', name: 'Gold (OTC)', category: 'COMMODITIES', flags: '🥇', p1: 89, p5: 91, otc: true, basePrice: 2642.5, digits: 2 },

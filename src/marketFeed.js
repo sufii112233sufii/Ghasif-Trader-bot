@@ -1,6 +1,18 @@
 const candleCache = new Map();
 let fxCache = { ts: 0, rates: null };
 
+async function fetchJson(url, timeoutMs = 5000) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 function hashSeed(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -18,37 +30,58 @@ function makeRng(seed) {
   };
 }
 
-function buildSimulatedCandles(pair, count = 48, anchorPrice = null) {
-  const bucket = Math.floor(Date.now() / 60_000);
+function advanceTick(pair, candles) {
+  if (!candles?.length) return candles;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const currentMinute = Math.floor(nowSec / 60) * 60;
+  const last = candles[candles.length - 1];
+  const lastMinute = Math.floor(last.time / 60) * 60;
+  const stepVol = Math.max(last.close * 0.0007, 10 ** -(pair.digits || 4));
+  const delta = (Math.random() - 0.495) * stepVol * 1.4;
+  const nextClose = Number(Math.max(last.close * 0.5, last.close + delta).toFixed(pair.digits));
+
+  if (currentMinute > lastMinute) {
+    candles.push({
+      time: currentMinute,
+      open: last.close,
+      high: Math.max(last.close, nextClose),
+      low: Math.min(last.close, nextClose),
+      close: nextClose,
+    });
+    if (candles.length > 140) candles.shift();
+  } else {
+    last.close = nextClose;
+    last.high = Number(Math.max(last.high, nextClose).toFixed(pair.digits));
+    last.low = Number(Math.min(last.low, nextClose).toFixed(pair.digits));
+  }
+  return candles;
+}
+
+function buildSimulatedCandles(pair, count = 120, anchorPrice = null) {
   const existing = candleCache.get(pair.id);
-  if (existing && existing.bucket === bucket && existing.candles.length >= count) {
-    // Micro-tick last candle close slightly for live movement feel
-    const last = existing.candles[existing.candles.length - 1];
-    const jitter = (Math.random() - 0.5) * (last.close * 0.0005);
-    last.close = Number((last.close + jitter).toFixed(pair.digits));
-    last.high = Math.max(last.high, last.close);
-    last.low = Math.min(last.low, last.close);
-    return existing.candles;
+  if (existing && existing.candles.length >= count) {
+    return advanceTick(pair, existing.candles);
   }
 
   const startPrice = anchorPrice || pair.basePrice || 1.0;
+  const bucket = Math.floor(Date.now() / 60_000);
   const rng = makeRng(hashSeed(pair.id) ^ bucket);
-  const vol = startPrice * 0.0014;
+  const vol = startPrice * 0.0016;
   const candles = [];
-  let price = startPrice * (0.996 + rng() * 0.008);
-  const nowSec = Math.floor(Date.now() / 1000);
+  let price = startPrice * (0.994 + rng() * 0.012);
+  const nowMinute = Math.floor(Date.now() / 60_000) * 60;
 
   for (let i = count - 1; i >= 0; i--) {
-    const wave = Math.sin((bucket - i) * 0.35 + (hashSeed(pair.id) % 7)) * vol * 0.7;
-    const drift = (rng() - 0.49) * vol * 1.6 + wave;
+    const wave = Math.sin((bucket - i) * 0.28 + (hashSeed(pair.id) % 7)) * vol * 0.85;
+    const drift = (rng() - 0.495) * vol * 1.7 + wave;
     const open = price;
     const close = Math.max(startPrice * 0.5, open + drift);
-    const wickUp = rng() * vol * 0.9;
-    const wickDown = rng() * vol * 0.9;
+    const wickUp = rng() * vol * 0.85;
+    const wickDown = rng() * vol * 0.85;
     const high = Math.max(open, close) + wickUp;
     const low = Math.min(open, close) - wickDown;
     candles.push({
-      time: nowSec - i * 60,
+      time: nowMinute - i * 60,
       open: Number(open.toFixed(pair.digits)),
       high: Number(high.toFixed(pair.digits)),
       low: Number(low.toFixed(pair.digits)),
@@ -57,15 +90,14 @@ function buildSimulatedCandles(pair, count = 48, anchorPrice = null) {
     price = close;
   }
 
-  candleCache.set(pair.id, { bucket, candles });
+  candleCache.set(pair.id, { candles });
   return candles;
 }
 
-async function fetchBinanceKlines(symbol, interval = '1m', limit = 48) {
+async function fetchBinanceKlines(symbol, interval = '1m', limit = 120) {
   const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=${limit}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
-  if (!res.ok) throw new Error(`Binance HTTP ${res.status}`);
-  const rows = await res.json();
+  const rows = await fetchJson(url, 4500);
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Empty Binance klines');
   return rows.map((r) => ({
     time: Math.floor(r[0] / 1000),
     open: Number(r[1]),
@@ -75,34 +107,63 @@ async function fetchBinanceKlines(symbol, interval = '1m', limit = 48) {
   }));
 }
 
+async function fetchCoinbaseCandles(productId, limit = 120) {
+  const url = `https://api.exchange.coinbase.com/products/${encodeURIComponent(productId)}/candles?granularity=60`;
+  const rows = await fetchJson(url, 5000);
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Empty Coinbase candles');
+  // Coinbase returns [time, low, high, open, close, volume] newest first
+  return rows
+    .slice(0, limit)
+    .reverse()
+    .map((r) => ({
+      time: Number(r[0]),
+      low: Number(r[1]),
+      high: Number(r[2]),
+      open: Number(r[3]),
+      close: Number(r[4]),
+    }));
+}
+
 async function fetchFxRate(base, quote) {
   const now = Date.now();
-  if (!fxCache.rates || now - fxCache.ts > 60_000) {
-    const res = await fetch('https://open.er-api.com/v6/latest/USD', {
-      signal: AbortSignal.timeout(4500),
-    });
-    if (!res.ok) throw new Error(`FX API HTTP ${res.status}`);
-    const data = await res.json();
-    if (!data?.rates) throw new Error('Missing FX rates');
-    fxCache = { ts: now, rates: data.rates };
+  if (!fxCache.rates || now - fxCache.ts > 45_000) {
+    try {
+      const data = await fetchJson('https://open.er-api.com/v6/latest/USD', 4500);
+      if (data?.rates) fxCache = { ts: now, rates: data.rates };
+    } catch {
+      const data = await fetchJson('https://api.frankfurter.dev/v1/latest?base=USD', 4500);
+      if (data?.rates) fxCache = { ts: now, rates: { USD: 1, ...data.rates } };
+    }
   }
-  const usdToBase = base === 'USD' ? 1 : fxCache.rates[base];
-  const usdToQuote = quote === 'USD' ? 1 : fxCache.rates[quote];
+  const usdToBase = base === 'USD' ? 1 : fxCache.rates?.[base];
+  const usdToQuote = quote === 'USD' ? 1 : fxCache.rates?.[quote];
   if (!usdToBase || !usdToQuote) throw new Error(`Missing rate for ${base}/${quote}`);
   return usdToQuote / usdToBase;
 }
 
 /**
- * Fetch candles for a pair. Uses live public feeds where available (Crypto/FX)
- * and transparently labels OTC/synthetic pairs as SIMULATED OTC.
+ * Fetch 120 M1 candles for multi-timeframe (M1 + M5) analysis and backtesting.
  */
-export async function getPairCandles(pair, interval = '1m') {
+export async function getPairCandles(pair) {
   if (pair.binanceSymbol) {
     try {
-      const candles = await fetchBinanceKlines(pair.binanceSymbol, interval, 48);
+      const candles = await fetchBinanceKlines(pair.binanceSymbol, '1m', 120);
       return {
         candles,
-        feedMode: pair.otc ? 'LIVE CRYPTO REF' : 'LIVE',
+        feedMode: pair.otc ? 'LIVE BINANCE REF' : 'LIVE BINANCE',
+        isLive: true,
+      };
+    } catch {
+      // Fallback to Coinbase Exchange
+    }
+  }
+
+  if (pair.coinbaseProduct) {
+    try {
+      const candles = await fetchCoinbaseCandles(pair.coinbaseProduct, 120);
+      return {
+        candles,
+        feedMode: pair.otc ? 'LIVE COINBASE REF' : 'LIVE COINBASE',
         isLive: true,
       };
     } catch {
@@ -113,8 +174,11 @@ export async function getPairCandles(pair, interval = '1m') {
   if (pair.fx && !pair.otc) {
     try {
       const spot = await fetchFxRate(pair.fx[0], pair.fx[1]);
-      const candles = buildSimulatedCandles(pair, 48, spot);
-      candles[candles.length - 1].close = Number(spot.toFixed(pair.digits));
+      const candles = buildSimulatedCandles(pair, 120, spot);
+      const last = candles[candles.length - 1];
+      last.close = Number(spot.toFixed(pair.digits));
+      last.high = Math.max(last.high, last.close);
+      last.low = Math.min(last.low, last.close);
       return {
         candles,
         feedMode: 'LIVE FX SPOT',
@@ -126,8 +190,16 @@ export async function getPairCandles(pair, interval = '1m') {
   }
 
   return {
-    candles: buildSimulatedCandles(pair, 48),
+    candles: buildSimulatedCandles(pair, 120),
     feedMode: pair.otc ? 'SIMULATED OTC' : 'OFFLINE SIM',
     isLive: false,
   };
+}
+
+/**
+ * Advance the active candle locally by one live micro-tick (for 1s ticker display).
+ */
+export function tickLiveCandle(pair, candles) {
+  if (!candles?.length) return candles;
+  return advanceTick(pair, candles);
 }

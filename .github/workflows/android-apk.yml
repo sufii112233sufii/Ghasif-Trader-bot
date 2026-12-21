@@ -67,8 +67,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk ghasif-trader-bot-v1.0.0.apk
-          TAG="apk-v1.0.0-build-${{ github.run_number }}"
-          gh release create "$TAG" ghasif-trader-bot-v1.0.0.apk \
-            --title "Ghasif Trader Bot APK Build #${{ github.run_number }}" \
-            --notes "Android APK for Ghasif Trader Bot (Multi-Pair Quotex Signal & Market Analyzer)"
+          cp android/app/build/outputs/apk/debug/app-debug.apk ghasif-trader-bot-v1.0.1.apk
+          TAG="apk-v1.0.1-build-${{ github.run_number }}"
+          gh release create "$TAG" ghasif-trader-bot-v1.0.1.apk \
+            --title "Ghasif Trader Bot APK v1.0.1 (Build #${{ github.run_number }})" \
+            --notes "Real M1+M5 confluence, multi-source live feeds, 80-bar backtest, and Demo WIN/LOSS tracker"

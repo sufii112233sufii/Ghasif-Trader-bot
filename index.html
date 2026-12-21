@@ -20,10 +20,10 @@
 
     <div class="pair-bar">
       <button id="btnOpenPairs" class="pair-trigger" type="button">
-        <span id="pairTriggerFlags" class="pair-flags">🇺🇸🇧🇷</span>
+        <span id="pairTriggerFlags" class="pair-flags">₿</span>
         <span class="pair-trigger-text">
-          <strong id="pairTriggerName">USD/BRL (OTC)</strong>
-          <small id="pairTriggerPayout">1m: 92% • 5m: 90%</small>
+          <strong id="pairTriggerName">Bitcoin (BTC/USD)</strong>
+          <small id="pairTriggerPayout">1m: 88% • 5m: 90%</small>
         </span>
         <span class="chev">▾</span>
       </button>
@@ -38,16 +38,17 @@
     </div>
 
     <main class="main-panel">
-      <!-- Ghost Live Signal style hero card -->
+      <!-- Signal Hero -->
       <section class="signal-hero" id="signalHero">
         <div class="orb-wrap" id="orbWrap">
           <div class="orb-glow"></div>
           <div class="orb-core" id="orbCore">
-            <span class="orb-arrow" id="orbArrow">↓</span>
-            <strong class="orb-word" id="orbWord">SELL</strong>
+            <span class="orb-arrow" id="orbArrow">⏸</span>
+            <strong class="orb-word" id="orbWord">SCAN</strong>
           </div>
         </div>
-        <div class="signal-sub" id="signalSub">GO FOR DOWN</div>
+        <div class="signal-sub" id="signalSub">CHECKING M1 + M5...</div>
+        <div id="scanStepText" class="scan-step">Tap Analyze Pair to scan live market</div>
 
         <div class="metrics-grid">
           <div class="metric-card">
@@ -60,21 +61,21 @@
             <div class="metric-icon">⚡</div>
             <small>Duration</small>
             <strong id="valDuration">1 min</strong>
-            <span class="metric-sub" id="valDurationMode">Recommended</span>
+            <span class="metric-sub" id="valDurationMode">Auto best</span>
           </div>
           <div class="metric-card">
             <div class="metric-icon">📊</div>
-            <small>Confidence</small>
+            <small>Strength</small>
             <strong id="valConfidence">--%</strong>
-            <span class="metric-sub" id="valBias">Analyzing</span>
+            <span class="metric-sub" id="valBias">M5: --</span>
           </div>
         </div>
 
         <div class="pair-status-card">
           <div class="pair-status-left">
-            <span id="cardFlags" class="card-flags">🇺🇸🇧🇷</span>
+            <span id="cardFlags" class="card-flags">₿</span>
             <div>
-              <strong id="cardPairName">USD/BRL (OTC)</strong>
+              <strong id="cardPairName">Bitcoin (BTC/USD)</strong>
               <small id="cardTimestamp">--</small>
             </div>
           </div>
@@ -83,31 +84,47 @@
 
         <div class="action-row">
           <button id="btnAnalyze" class="btn-analyze" type="button">Analyze Pair</button>
+          <button id="btnStrict" class="btn-toggle on" type="button">Strict: ON</button>
           <button id="btnAutoRefresh" class="btn-toggle" type="button">Auto: OFF</button>
         </div>
       </section>
 
-      <!-- Mini Quotex-style Chart + Technical Breakdown -->
+      <!-- Mini Quotex-style Chart + Real Backtest Stats -->
       <section class="chart-card">
         <div class="chart-head">
           <span>Candles + EMA 9 / 21</span>
           <span id="chartPrice" class="chart-price">--</span>
         </div>
         <canvas id="chartCanvas" class="chart-canvas"></canvas>
+        <div class="backtest-bar">
+          <span>Real Backtest (last ~80 bars):</span>
+          <strong id="backtestSummary">--</strong>
+        </div>
         <div class="ind-row" id="indRow"></div>
         <ul class="reason-list" id="reasonList"></ul>
+      </section>
+
+      <!-- Live Demo Result Tracker -->
+      <section class="chart-card">
+        <div class="chart-head">
+          <span>Demo Signal Tracker</span>
+          <span id="sessionStats" class="chart-price">0W / 0L</span>
+        </div>
+        <div id="historyList" class="history-list">
+          <div class="scan-note">BUY/SELL signals yahan expiry ke baad automatic WIN / LOSS track honge.</div>
+        </div>
       </section>
 
       <!-- Bottom Signal Warning Note -->
       <section class="warning-box" role="note">
         <strong>⚠ Signal Warning Note:</strong>
         <p>
-          Yeh signals sirf technical indicators (EMA, RSI, MACD, Bollinger Bands) aur market analysis par mabni hain — 100% profit ki koi guarantee nahi hoti. Trade lagane se pehle hamesha <b>Quotex Demo</b> par verify karein, over-trading se bachein, aur apni risk management limit follow karein. OTC pairs proprietary hone ki wajah se simulated feed par analyze hote hain.
+          Koi bhi real indicator 90% ya 100% pakki accuracy guarantee nahi deta. Yeh signals M1 + M5 technical confluence (EMA, RSI, MACD, Bollinger) aur real historical backtest par mabni hain. Hamesha pehle <b>Quotex Demo</b> par test karein. OTC pairs ki public API nahi hoti is liye woh <b>SIMULATED OTC</b> feed par chalte hain, jabke Crypto aur standard FX live public market feeds use karte hain.
         </p>
       </section>
     </main>
 
-    <!-- Select Trade Pair Modal (Quotex-style) -->
+    <!-- Select Trade Pair Modal -->
     <div id="pairsModal" class="modal hidden">
       <div class="modal-sheet">
         <div class="modal-head">
@@ -130,7 +147,7 @@
           <h2>All-Panel Signal Scanner</h2>
           <button id="btnCloseScan" class="close-btn" type="button">✕</button>
         </div>
-        <p class="scan-note">Har pair ko analyze kar ke best Entry Time, Duration aur BUY/SELL confidence dikhaya gaya hai:</p>
+        <p class="scan-note">M1 + M5 confluence aur real backtest ke saath best pairs:</p>
         <div id="scanList" class="pair-list"></div>
       </div>
     </div>

@@ -60,10 +60,28 @@ export function bollingerBands(values, period = 20, mult = 2) {
   return { mid, upper, lower, widthPct };
 }
 
-export function formatEntryTime(date = new Date(), durationSec = 60) {
+/**
+ * Aggregate 1-minute candles into higher timeframe bars (e.g. 5-minute candles).
+ */
+export function aggregateCandles(candles1m, groupSize = 5) {
+  if (!candles1m?.length) return [];
+  const out = [];
+  for (let i = 0; i + groupSize <= candles1m.length; i += groupSize) {
+    const chunk = candles1m.slice(i, i + groupSize);
+    out.push({
+      time: chunk[0].time,
+      open: chunk[0].open,
+      high: Math.max(...chunk.map((c) => c.high)),
+      low: Math.min(...chunk.map((c) => c.low)),
+      close: chunk[chunk.length - 1].close,
+    });
+  }
+  return out;
+}
+
+export function formatEntryTime(date = new Date()) {
   const nowMs = date.getTime();
-  const stepMs = durationSec >= 300 ? 60_000 : 60_000;
-  const nextMinuteMs = Math.ceil((nowMs + 4000) / stepMs) * stepMs;
+  const nextMinuteMs = Math.ceil((nowMs + 3000) / 60_000) * 60_000;
   const entryDate = new Date(nextMinuteMs);
   const secondsToEntry = Math.max(1, Math.round((nextMinuteMs - nowMs) / 1000));
   const entryTimeText = entryDate.toLocaleTimeString('en-US', {
@@ -79,10 +97,7 @@ export function formatDurationLabel(durationSec) {
   return `${Math.round(durationSec / 60)} min`;
 }
 
-/**
- * Analyze OHLC candles and produce a structured UP/DOWN signal with recommended expiry duration.
- */
-export function analyzeCandles(candles, options = {}) {
+function scoreTimeframe(candles) {
   const closes = candles.map((c) => c.close);
   const lastCandle = candles[candles.length - 1];
   const prevCandle = candles[candles.length - 2] || lastCandle;
@@ -105,7 +120,6 @@ export function analyzeCandles(candles, options = {}) {
   const lastBody = lastCandle.close - lastCandle.open;
   const prevBody = prevCandle.close - prevCandle.open;
 
-  // 1. EMA trend, slope & crossover
   if (ema9 > ema21) {
     bullScore += 28;
     if (ema9 > prevEma9) bullScore += 8;
@@ -126,7 +140,6 @@ export function analyzeCandles(candles, options = {}) {
     }
   }
 
-  // 2. RSI momentum vs confirmed reversal
   if (rsiVal <= 30 && lastBody > 0) {
     bullScore += 26;
     reasons.push(`RSI(14) ${rsiVal.toFixed(1)} oversold bounce`);
@@ -141,7 +154,6 @@ export function analyzeCandles(candles, options = {}) {
     reasons.push(`RSI(14) ${rsiVal.toFixed(1)} bearish momentum`);
   }
 
-  // 3. MACD trend & histogram direction
   if (macdVal.histogram > 0) {
     bullScore += macdVal.histogram >= macdVal.prevHistogram ? 20 : 12;
     reasons.push('MACD bullish momentum');
@@ -150,7 +162,6 @@ export function analyzeCandles(candles, options = {}) {
     reasons.push('MACD bearish momentum');
   }
 
-  // 4. Bollinger Band confirmed reversal vs mid-band bias & candle momentum
   const price = lastCandle.close;
   if (price <= bb.lower && lastBody > 0) {
     bullScore += 16;
@@ -164,46 +175,20 @@ export function analyzeCandles(candles, options = {}) {
     bearScore += 8;
   }
 
-  if (lastBody > 0 && prevBody > 0) {
-    bullScore += 10;
-  } else if (lastBody < 0 && prevBody < 0) {
-    bearScore += 10;
-  }
+  if (lastBody > 0 && prevBody > 0) bullScore += 10;
+  else if (lastBody < 0 && prevBody < 0) bearScore += 10;
 
-  const direction = bullScore >= bearScore ? 'BUY' : 'SELL';
-  const total = Math.max(1, bullScore + bearScore);
   const spread = Math.abs(bullScore - bearScore);
-  const confidence = Math.min(93, Math.max(56, Math.round(54 + (spread / total) * 44)));
-
-  // Pick recommended expiry duration if set to 'auto'
-  let recommendedSec = 60;
-  if (options.durationSec && options.durationSec !== 'auto') {
-    recommendedSec = Number(options.durationSec);
-  } else {
-    if (confidence >= 82 && (rsiVal <= 32 || rsiVal >= 68)) {
-      recommendedSec = 60; // sharp reversal -> 1 min
-    } else if (confidence >= 76 && spread >= 25) {
-      recommendedSec = 180; // strong trend -> 3 min
-    } else if (bb.widthPct < 0.25) {
-      recommendedSec = 300; // low volatility -> 5 min
-    } else {
-      recommendedSec = 120; // moderate -> 2 min
-    }
-  }
-
-  const timing = formatEntryTime(options.now || new Date(), recommendedSec);
-
+  const direction = bullScore >= bearScore ? 'BUY' : 'SELL';
   return {
     direction,
-    actionLabel: direction === 'BUY' ? 'GO FOR UP' : 'GO FOR DOWN',
-    recommendedSec,
-    durationLabel: formatDurationLabel(recommendedSec),
-    entryTimeText: timing.entryTimeText,
-    secondsToEntry: timing.secondsToEntry,
-    confidence,
+    bullScore,
+    bearScore,
+    spread,
     price,
     ema9Series,
     ema21Series,
+    bb,
     indicators: {
       ema9,
       ema21,
@@ -212,6 +197,123 @@ export function analyzeCandles(candles, options = {}) {
       bbUpper: bb.upper,
       bbLower: bb.lower,
     },
+    reasons,
+  };
+}
+
+/**
+ * Multi-timeframe M1 + M5 confluence analyzer.
+ * Emits WAIT when strictFilter is enabled and M1/M5 conflict or setup is weak.
+ */
+export function analyzeCandles(candles1m, options = {}) {
+  const strictFilter = options.strictFilter !== false;
+  const m1 = scoreTimeframe(candles1m);
+
+  const m5Candles = aggregateCandles(candles1m, 5);
+  const hasM5 = m5Candles.length >= 10;
+  const m5 = hasM5 ? scoreTimeframe(m5Candles) : null;
+  const m5Bias = m5 ? (m5.spread >= 10 ? m5.direction : 'NEUTRAL') : 'NEUTRAL';
+
+  let direction = m1.direction;
+  let aligned = true;
+  const reasons = [...m1.reasons.slice(0, 2)];
+
+  if (hasM5 && m5Bias !== 'NEUTRAL') {
+    if (m5Bias === m1.direction) {
+      reasons.push(`M5 trend confirms ${m1.direction}`);
+    } else {
+      aligned = false;
+      reasons.push(`M1 (${m1.direction}) conflicts with M5 (${m5Bias})`);
+    }
+  }
+
+  const total = Math.max(1, m1.bullScore + m1.bearScore);
+  let confidence = Math.min(89, Math.max(54, Math.round(52 + (m1.spread / total) * 38)));
+  if (aligned && hasM5 && m5Bias !== 'NEUTRAL') {
+    confidence = Math.min(91, confidence + 4);
+  }
+
+  if (strictFilter && (!aligned || m1.spread < 18)) {
+    direction = 'WAIT';
+  }
+
+  let recommendedSec = 60;
+  if (options.durationSec && options.durationSec !== 'auto') {
+    recommendedSec = Number(options.durationSec);
+  } else if (m1.spread >= 38 && (m1.indicators.rsi <= 32 || m1.indicators.rsi >= 68)) {
+    recommendedSec = 60;
+  } else if (aligned && m1.spread >= 30) {
+    recommendedSec = 180;
+  } else if (m1.bb.widthPct < 0.25) {
+    recommendedSec = 300;
+  } else {
+    recommendedSec = 120;
+  }
+
+  const timing = formatEntryTime(options.now || new Date());
+  const actionLabel =
+    direction === 'BUY'
+      ? 'GO FOR UP'
+      : direction === 'SELL'
+        ? 'GO FOR DOWN'
+        : 'WAIT • NO CLEAR SETUP';
+
+  return {
+    direction,
+    rawDirection: m1.direction,
+    m5Bias,
+    aligned,
+    actionLabel,
+    recommendedSec,
+    durationLabel: formatDurationLabel(recommendedSec),
+    entryTimeText: timing.entryTimeText,
+    entryTimestamp: timing.entryTimestamp,
+    secondsToEntry: timing.secondsToEntry,
+    confidence,
+    price: m1.price,
+    ema9Series: m1.ema9Series,
+    ema21Series: m1.ema21Series,
+    indicators: m1.indicators,
     reasons: reasons.slice(0, 3),
   };
+}
+
+/**
+ * Walk-forward backtest on historical M1 candles (zero lookahead bias).
+ */
+export function backtestStrategy(candles1m, options = {}) {
+  const strictFilter = options.strictFilter !== false;
+  const expiryBars = options.expiryBars || 1;
+  if (!candles1m || candles1m.length < 40) {
+    return { wins: 0, losses: 0, skipped: 0, totalTrades: 0, winRatePct: null };
+  }
+
+  let wins = 0;
+  let losses = 0;
+  let skipped = 0;
+  const startIdx = Math.max(30, candles1m.length - 80);
+
+  for (let i = startIdx; i < candles1m.length - expiryBars; i++) {
+    const slice = candles1m.slice(0, i + 1);
+    const sig = analyzeCandles(slice, { strictFilter });
+    if (sig.direction === 'WAIT') {
+      skipped++;
+      continue;
+    }
+    const entryClose = candles1m[i].close;
+    const expiryClose = candles1m[i + expiryBars].close;
+    if (expiryClose === entryClose) {
+      skipped++;
+      continue;
+    }
+    const won =
+      (sig.direction === 'BUY' && expiryClose > entryClose) ||
+      (sig.direction === 'SELL' && expiryClose < entryClose);
+    if (won) wins++;
+    else losses++;
+  }
+
+  const totalTrades = wins + losses;
+  const winRatePct = totalTrades >= 3 ? Math.round((wins / totalTrades) * 100) : null;
+  return { wins, losses, skipped, totalTrades, winRatePct };
 }
