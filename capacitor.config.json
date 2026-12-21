@@ -1,0 +1,9 @@
+{
+  "appId": "com.ghasif.traderbot",
+  "appName": "Ghasif Trader Bot",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0b101b"
+  }
+}
